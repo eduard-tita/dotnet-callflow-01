@@ -16,7 +16,7 @@ dotnet restore         # Restore NuGet packages
 
 ## Architecture
 
-- **Target Framework**: .NET 6.0
+- **Target Framework**: .NET 8.0
 - **Output Type**: Console application
 - **Primary Dependency**: `Umbraco.Cms.Web.BackOffice` v10.8.0
 

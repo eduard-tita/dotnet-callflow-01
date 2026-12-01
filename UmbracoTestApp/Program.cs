@@ -11,6 +11,7 @@ namespace UmbracoTestApp {
         static async Task Main(string[] args)
         {
             Console.WriteLine("Umbraco test app - reachability test");
+            try { GetAuthControllerDirect(); } catch (Exception) { }
             try { await CallPostLogin(); } catch (Exception) { }
             try { CallGetPasswordConfig(); } catch (Exception) { }
         }
@@ -35,6 +36,18 @@ namespace UmbracoTestApp {
         {
             return (AuthenticationController)Activator.CreateInstance(
                 typeof(AuthenticationController), true)!;
+        }
+
+        // Alternative to GetAuthController(): a direct `new` emits a `newobj` instruction, which lets
+        // RTA-based call graph algorithms (e.g. RTA_PLUS) see the controller as instantiated.
+        // All dependencies are null, as in the reflection variant (no DI).
+        static AuthenticationController GetAuthControllerDirect()
+        {
+            return new AuthenticationController(
+                null!, null!, null!, null!, null!,
+                null!, null!, null!, null!, null!,
+                null!, null!, null!, null!, null!,
+                null!, null!, null!, null!, null!);
         }
     }
 }
