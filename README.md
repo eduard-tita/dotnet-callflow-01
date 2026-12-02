@@ -2,6 +2,13 @@
 
 An Umbraco CMS test application (targeting Umbraco `10.8.0`) used for CVE reachability research. It invokes `AuthenticationController` methods directly to exercise CVE-2025-46736 and CVE-2025-49147.
 
+It also contains two longer, transitive call chains, where the app only calls a component whose own dependency holds the vulnerable method (the vulnerable library is never referenced from app code):
+
+| App calls | Intermediate component | Vulnerable method (component) | Issue |
+| --- | --- | --- | --- |
+| `Program.CallCakeGZipUncompress` | `Cake.Compression` 0.2.4 (`GZip.Uncompress`) | `TarArchive.ExtractContents` (`SharpZipLib` 1.2.0) | CVE-2021-32840 (tar path traversal) |
+| `Program.CallSquirrelFullInstall` | `Clowd.Squirrel` 2.8.40 (`UpdateManager.FullInstall`, then internal install code) | `IReaderExtensions.WriteAllToDirectory` (`SharpCompress` 0.30.1) | CVE-2026-44788 (zip-slip, `WriteToDirectory` family) |
+
 ## Prerequisites
 
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (the project targets `net8.0`)
@@ -54,6 +61,8 @@ The Bomxray CLI (built locally at `~/projects/bomxray`, see its README for `./bu
        callflow-method-sinks \
          'System.Threading.Tasks.Task`1<Microsoft.AspNetCore.Mvc.ActionResult`1<Umbraco.Cms.Core.Models.ContentEditing.UserDetail>> Umbraco.Cms.Web.BackOffice.Controllers.AuthenticationController::PostLogin(Umbraco.Cms.Web.Common.Models.LoginModel)' \
          'System.Collections.Generic.IDictionary`2<System.String,System.Object> Umbraco.Cms.Web.BackOffice.Controllers.AuthenticationController::GetPasswordConfig(System.Int32)' \
+         'System.Void ICSharpCode.SharpZipLib.Tar.TarArchive::ExtractContents(System.String)' \
+         'System.Void SharpCompress.Readers.IReaderExtensions::WriteAllToDirectory(SharpCompress.Readers.IReader,System.String,SharpCompress.Common.ExtractionOptions)' \
        callflow-compressed-evidence \
        json-export --pretty evidence.json
    ```

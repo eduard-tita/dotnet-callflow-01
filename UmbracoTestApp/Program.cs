@@ -3,6 +3,8 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Umbraco.Cms.Web.BackOffice.Controllers;
 using Umbraco.Cms.Web.Common.Models;
+using Cake.Compression.Classes;
+using Cake.Core.IO;
 
 namespace UmbracoTestApp {
 
@@ -14,6 +16,8 @@ namespace UmbracoTestApp {
             try { GetAuthControllerDirect(); } catch (Exception) { }
             try { await CallPostLogin(); } catch (Exception) { }
             try { CallGetPasswordConfig(); } catch (Exception) { }
+            try { CallCakeGZipUncompress(); } catch (Exception) { }
+            try { CallSquirrelFullInstall(); } catch (Exception) { }
         }
 
         // CVE-2025-46736
@@ -30,6 +34,24 @@ namespace UmbracoTestApp {
         {
             AuthenticationController controller = GetAuthController();
             var config = controller.GetPasswordConfig(0);
+        }
+
+        // Longer chain via a component that wraps the vulnerable one (SharpZipLib 1.2.0, CVE-2021-32840 tar path traversal):
+        // Program -> Cake.Compression.Classes.GZip.Uncompress -> ICSharpCode.SharpZipLib.Tar.TarArchive.ExtractContents
+        // The app never references SharpZipLib directly.
+        static void CallCakeGZipUncompress()
+        {
+            new GZip(null!, null!, null!).Uncompress(new FilePath("archive.tar.gz"), new DirectoryPath("out"));
+        }
+
+        // Longer chain via a component that wraps the vulnerable one (SharpCompress 0.17.1, zip-slip path traversal):
+        // Program -> Squirrel.UpdateManager.FullInstall -> (internal install code) -> Squirrel.Utility.ExtractZipToDirectory
+        //   -> SharpCompress extraction (WriteToDirectory)
+        // The app never references SharpCompress directly.
+        static void CallSquirrelFullInstall()
+        {
+            using var manager = new Squirrel.UpdateManager("https://example.invalid/releases");
+            manager.FullInstall();
         }
 
         static AuthenticationController GetAuthController()
