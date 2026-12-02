@@ -79,3 +79,50 @@ The Bomxray CLI (built locally at `~/projects/bomxray`, see its README for `./bu
 - `Program.Main` calls `GetAuthControllerDirect()` (a plain `new`, which any algorithm sees as an instantiation). To exercise the reflection path alone, remove that call from `Main` so only `GetAuthController()` creates the controller.
 - `callflow-method-sinks` accepts any number of signatures; the next subcommand (`callflow-compressed-evidence`) ends the list.
 - Sink signatures use the Mono.Cecil `FullName` format (`ReturnType Type::Method(Params)`). The `evidence.json` keys are the sink signatures as passed; the `method` values inside the segments use Bomxray's internal `Namespace/Type.Method(Params)Return` format, and `filePath` is relative to the parent of the scanned directory (e.g. `net8.0/UmbracoTestApp.dll`).
+
+## Reachability analysis with Sonatype IQ CLI
+
+The IQ CLI (built locally at `~/projects/iq-cli`, see its README for build instructions) can scan the build output, run .NET reachability analysis, and report the results to an IQ Server as policy evaluation results with a `Reachable` / `Not-reachable` / `Unknown` marker per vulnerability.
+
+### Prerequisites
+
+- Java 17+ and the .NET 8 SDK on the `PATH` (use `-rdnp` if `dotnet` is not on the `PATH`)
+- The IQ CLI built: `~/projects/iq-cli/target/nexus-iq-cli-<version>.jar`
+- A running IQ Server (e.g. `http://localhost:8070`) with an application whose public ID is `dotnet-callflow-01`, and credentials that can evaluate it
+
+### Steps
+
+1. Build the app (see [Build](#build)) so `bin/Debug/net8.0` contains all assemblies.
+
+2. Run the scan from the repository root (adjust the jar version, server URL and credentials):
+
+   ```bash
+   java -jar ~/projects/iq-cli/target/nexus-iq-cli-2.16.3-SNAPSHOT.jar \
+       -s http://localhost:8070 \
+       -a "$IQ_USER:$IQ_PASSWORD" \
+       -i dotnet-callflow-01 \
+       -t build \
+       -radn \
+       -resdn DOTNET_MAIN \
+       -rndn UmbracoTestApp \
+       bin/Debug/net8.0
+   ```
+
+   | Option | Meaning |
+   | --- | --- |
+   | `-s` | IQ Server URL |
+   | `-a` | `user:password` credentials |
+   | `-i` | Application public ID |
+   | `-t` | Policy evaluation stage (`build`) |
+   | `-radn` | Enable .NET reachability analysis (`--reachability-dotnet`) |
+   | `-rndn` | Application namespace(s) to analyze; repeat for more than one (`--reachability-dotnet-namespaces`) |
+   | `-resdn` | Optional entrypoint strategy (`--reachability-dotnet-entrypoint-strategy`) |
+   | `-rdnp` | Optional path to the `dotnet` executable (`--reachability-dotnet-path`) |
+   | `-X` | Optional debug output |
+
+3. Read the output. Each policy violation is followed by `➔ Reachable`, `➔ Not-reachable` or `➔ Unknown`. For this project, CVE-2025-46736 and CVE-2025-49147 on `Umbraco.Web.BackOffice.dll` are expected to be `Reachable`. The summary ends with links to the application report and developer priorities in IQ Server.
+
+### Notes
+
+- The CLI exits with code `1` (`POLICY_VIOLATION`) when the evaluation fails policy. This is expected for this intentionally vulnerable project and does not mean the analysis failed.
+- Keep credentials out of the repository: export `IQ_USER` and `IQ_PASSWORD` in your shell (or use a user token) rather than hard-coding them.
