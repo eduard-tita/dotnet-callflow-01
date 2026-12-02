@@ -54,19 +54,19 @@ The Bomxray CLI (built locally at `~/projects/bomxray`, see its README for `./bu
        callflow-method-sinks \
          'System.Threading.Tasks.Task`1<Microsoft.AspNetCore.Mvc.ActionResult`1<Umbraco.Cms.Core.Models.ContentEditing.UserDetail>> Umbraco.Cms.Web.BackOffice.Controllers.AuthenticationController::PostLogin(Umbraco.Cms.Web.Common.Models.LoginModel)' \
          'System.Collections.Generic.IDictionary`2<System.String,System.Object> Umbraco.Cms.Web.BackOffice.Controllers.AuthenticationController::GetPasswordConfig(System.Int32)' \
-       callflow-evidence-graph \
+       callflow-compressed-evidence \
        json-export --pretty evidence.json
    ```
 
-3. Inspect `evidence.json`, the evidence graph. Each sink (CVE-2025-46736 `PostLogin`, CVE-2025-49147 `GetPasswordConfig`) is a node reached from `Program.Main` via `Program.CallXxx`. A sink missing from the `nodes` is not reachable.
+3. Inspect `evidence.json`, the compressed evidence (same format as the Java one). It is keyed by sink signature under `evidence`; each sink (CVE-2025-46736 `PostLogin`, CVE-2025-49147 `GetPasswordConfig`) lists the call paths from `Program.Main` via `Program.CallXxx`. A sink missing from `evidence` is not reachable.
 
    ```bash
-   jq -r '.nodes[].signature' evidence.json | grep -E 'AuthenticationController.(PostLogin|GetPasswordConfig)'
+   jq -r '.evidence | to_entries[] | .key, (.value.evidence[].segments[].method | "  " + .)' evidence.json
    ```
 
 ### Notes
 
 - `RTA_PLUS` (and `RTA`) work with `Activator.CreateInstance(typeof(AuthenticationController), true)` as of Bomxray INT-11166, which treats `typeof(X)` passed to `Activator.CreateInstance` as an instantiation of `X`. With an older Bomxray build the reflection variant (`GetAuthController`) yields no sinks under `RTA_PLUS`/`RTA` (an empty graph and a `Node filter is empty` warning); `--algorithm CHA` finds them but inspects ~67k methods instead of ~70.
 - `Program.Main` calls `GetAuthControllerDirect()` (a plain `new`, which any algorithm sees as an instantiation). To exercise the reflection path alone, remove that call from `Main` so only `GetAuthController()` creates the controller.
-- `callflow-method-sinks` accepts any number of signatures, so the next subcommand must be `callflow-evidence-graph`. `callflow-compressed-evidence` is not usable here: it is read as one more sink (`Skipping unparseable .NET signature` warning) and the export is the full call graph instead of the evidence.
-- Sink signatures use the Mono.Cecil `FullName` format (`ReturnType Type::Method(Params)`). The `evidence.json` node signatures use Bomxray's internal `Namespace/Type.Method(Params)Return` format.
+- `callflow-method-sinks` accepts any number of signatures; the next subcommand (`callflow-compressed-evidence`) ends the list.
+- Sink signatures use the Mono.Cecil `FullName` format (`ReturnType Type::Method(Params)`). The `evidence.json` keys are the sink signatures as passed; the `method` values inside the segments use Bomxray's internal `Namespace/Type.Method(Params)Return` format, and `filePath` is relative to the parent of the scanned directory (e.g. `net8.0/UmbracoTestApp.dll`).
